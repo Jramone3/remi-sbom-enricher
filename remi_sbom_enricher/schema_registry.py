@@ -1,0 +1,85 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class PropertySpec:
+    name: str
+    allowed_values: tuple[str, ...] | None = None
+    description: str = ""
+
+
+PROPERTY_SPECS: dict[str, PropertySpec] = {
+    "remi:source-manifest": PropertySpec(
+        name="remi:source-manifest",
+        allowed_values=("requirements.txt", "pyproject.toml", "setup.cfg", "transitive", "unknown"),
+        description="Manifiesto o canal de origen de la dependencia.",
+    ),
+    "remi:constraint": PropertySpec(
+        name="remi:constraint",
+        description="Restricción de versión declarada o 'unpinned'.",
+    ),
+    "remi:architectural-role": PropertySpec(
+        name="remi:architectural-role",
+        allowed_values=(
+            "core-inference",
+            "network-io",
+            "web-ui",
+            "crypto-auth",
+            "storage-db",
+            "data-processing",
+            "cli-tooling",
+            "dev-only",
+            "unclassified",
+        ),
+        description="Rol funcional dentro de la arquitectura de REMI.",
+    ),
+    "remi:data-sensitivity": PropertySpec(
+        name="remi:data-sensitivity",
+        allowed_values=("none", "internal", "pii", "credentials-keys"),
+        description="Nivel de sensibilidad de datos que manipula el componente.",
+    ),
+    "remi:airgap-ready": PropertySpec(
+        name="remi:airgap-ready",
+        allowed_values=("true", "false", "unknown"),
+        description="Indica si opera sin conectividad externa.",
+    ),
+    "rea:runtime-observed": PropertySpec(
+        name="rea:runtime-observed",
+        allowed_values=("true", "false"),
+        description="Evidencia de uso o presencia observada por Rea en el entorno.",
+    ),
+    "rea:discovery-method": PropertySpec(
+        name="rea:discovery-method",
+        allowed_values=("binary-strings", "process-map", "fs-scan", "wheel-metadata", "none"),
+        description="Método de ingeniería inversa empleado por Rea.",
+    ),
+    "rea:binary-sha256": PropertySpec(
+        name="rea:binary-sha256",
+        description="Hash SHA-256 del artefacto físico inspeccionado por Rea.",
+    ),
+    "rea:drift-status": PropertySpec(
+        name="rea:drift-status",
+        allowed_values=("matched", "undeclared-in-repo", "unused-in-runtime", "unverified"),
+        description="Comparativa entre declaración en repo y observación en máquina.",
+    ),
+}
+
+
+def validate_property(name: str, value: str) -> tuple[str, str]:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"La propiedad '{name}' requiere un valor de texto no vacío.")
+
+    spec = PROPERTY_SPECS.get(name)
+    if spec is None:
+        if not (name.startswith("remi:") or name.startswith("rea:")):
+            raise ValueError(f"Espacio de nombres no permitido en propiedad: '{name}'.")
+        return name, value.strip()
+
+    cleaned = value.strip()
+    if spec.allowed_values is not None and cleaned not in spec.allowed_values:
+        raise ValueError(
+            f"Valor '{cleaned}' no válido para '{name}'. Permitidos: {', '.join(spec.allowed_values)}"
+        )
+    return name, cleaned

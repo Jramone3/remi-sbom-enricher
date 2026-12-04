@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "remi-sbom-enricher"
+version = "0.1.0"
+description = "Enriquecedor determinista de SBOM CycloneDX 1.7 con metadatos REMI y Rea."
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
