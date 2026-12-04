@@ -71,7 +71,7 @@ Tested end-to-end on REMI_IA_Core using sbom4python as the base generator and li
 ## Installation & Quickstart
 
 ```bash
-git clone https://github.com/<your-username>/remi-sbom-enricher.git
+git clone [https://github.com/jramonrivasg/remi-sbom-enricher.git](https://github.com/jramonrivasg/remi-sbom-enricher.git)
 cd remi-sbom-enricher
 pip install -e .
 ```
