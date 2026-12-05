@@ -9,6 +9,9 @@ description = "Enriquecedor determinista de SBOM CycloneDX 1.7 con metadatos REM
 requires-python = ">=3.10"
 dependencies = []
 
+[project.scripts]
+remi-enrich = "remi_sbom_enricher.cli:main"
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

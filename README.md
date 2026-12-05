@@ -23,12 +23,12 @@ Standard SBOM generators accurately inventory *what* packages are declared in a 
                           │
         ┌─────────────────┴─────────────────┐
         ▼                                   ▼
-  REMI AST Analyzer               Rea Runtime Bridge
+    REMI AST Analyzer               Rea Runtime Bridge
   (remi:* properties)             (rea:* properties)
-  • architectural-role            • drift-status (aligned / drift / missing)
-  • data-sensitivity              • observed-version
-  • airgap-ready                  • binary-sha256 (package artifact hash)
-  • import-sites                  • undeclared runtime packages report
+  • architectural-role            • drift-status (matched / unused-in-runtime / undeclared-in-repo)
+  • data-sensitivity              • runtime-observed (true / false)
+  • airgap-ready                  • discovery-method (wheel-metadata / fs-scan / ...)
+  • source-manifest & constraint  • binary-sha256 (package artifact hash)
         │                                   │
         └─────────────────┬─────────────────┘
                           ▼
@@ -60,18 +60,19 @@ Tested end-to-end on REMI_IA_Core using sbom4python as the base generator and li
 
 | Component | `remi:architectural-role` | `remi:data-sensitivity` | `remi:airgap-ready` | `rea:drift-status` |
 | :--- | :--- | :--- | :--- | :--- |
-| `fastapi` | `api-framework` | `network-exposed` | `true` | `aligned` |
-| `ollama` | `llm-runtime` | `local-inference` | `true` | `aligned` |
-| `web3` | `blockchain-client` | `external-rpc` | `false` | `aligned` |
-| `gTTS` | `speech-synthesis` | `external-api` | `false` | `aligned` |
-| `pymongo` | `database-driver` | `persistent-store` | `true` | `aligned` |
+| `fastapi` | `network-io` | `internal` | `false` | `unused-in-runtime` |
+| `ollama` | `core-inference` | `internal` | `true` | `unused-in-runtime` |
+| `web3` | `network-io` | `internal` | `false` | `unused-in-runtime` |
+| `gTTS` | `network-io` | `internal` | `false` | `unused-in-runtime` |
+| `pymongo` | `storage-db` | `internal` | `true` | `matched` |
+| `requests` | `network-io` | `internal` | `false` | `matched` |
 
 ---
 
 ## Installation & Quickstart
 
 ```bash
-git clone [https://github.com/Jramone3/remi-sbom-enricher.git](https://github.com/Jramone3/remi-sbom-enricher.git)
+git clone https://github.com/Jramone3/remi-sbom-enricher.git
 cd remi-sbom-enricher
 pip install -e .
 ```
@@ -86,9 +87,11 @@ pytest -v
 
 ```bash
 remi-enrich \
-  --sbom path/to/base-sbom.cdx.json \
+  --input path/to/base-sbom.cdx.json \
   --repo path/to/source-repo \
-  --out path/to/enriched-sbom.cdx.json
+  --probe-local \
+  --output path/to/enriched-sbom.cdx.json
+
 ```
 
 ## Design Guarantees
