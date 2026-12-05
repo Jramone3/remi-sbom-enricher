@@ -1,0 +1,36 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "sbom4python",
+          "version": "0.12.6"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "fastapi",
+      "version": "0.162.5",
+      "purl": "pkg:pypi/fastapi@0.162.5"
+    },
+    {
+      "type": "library",
+      "name": "cryptography",
+      "version": "43.0.1",
+      "purl": "pkg:pypi/cryptography@43.0.1"
+    },
+    {
+      "type": "library",
+      "name": "ollama",
+      "version": "0.6.4",
+      "purl": "pkg:pypi/ollama@0.6.4"
+    }
+  ]
+}

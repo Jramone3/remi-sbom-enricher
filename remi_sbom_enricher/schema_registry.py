@@ -55,9 +55,13 @@ PROPERTY_SPECS: dict[str, PropertySpec] = {
         allowed_values=("binary-strings", "process-map", "fs-scan", "wheel-metadata", "none"),
         description="Método de ingeniería inversa empleado por Rea.",
     ),
+    "rea:distribution-metadata-sha256": PropertySpec(
+        name="rea:distribution-metadata-sha256",
+        description="Hash SHA-256 de los metadatos de distribución (METADATA/RECORD/PKG-INFO).",
+    ),
     "rea:binary-sha256": PropertySpec(
         name="rea:binary-sha256",
-        description="Hash SHA-256 del artefacto físico inspeccionado por Rea.",
+        description="Hash SHA-256 del artefacto o metadato inspeccionado por Rea.",
     ),
     "rea:drift-status": PropertySpec(
         name="rea:drift-status",

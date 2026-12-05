@@ -12,7 +12,7 @@ def _norm_pkg(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name.strip().lower())
 
 
-def _hash_distribution(dist: importlib.metadata.Distribution) -> str:
+def _hash_distribution_metadata(dist: importlib.metadata.Distribution) -> str:
     for candidate in ("METADATA", "RECORD", "PKG-INFO"):
         try:
             content = dist.read_text(candidate)
@@ -45,15 +45,16 @@ def collect_local_environment_snapshot(scope_to_prefix: bool = True) -> dict[str
         if not raw_name:
             continue
         pkg_norm = _norm_pkg(raw_name)
-        sha256_hex = _hash_distribution(dist)
+        meta_sha256_hex = _hash_distribution_metadata(dist)
 
         entry: dict[str, str] = {
             "name": raw_name,
             "version": dist.version or "unknown",
             "discovery_method": "wheel-metadata",
         }
-        if sha256_hex:
-            entry["binary_sha256"] = sha256_hex
+        if meta_sha256_hex:
+            entry["distribution_metadata_sha256"] = meta_sha256_hex
+            entry["binary_sha256"] = meta_sha256_hex
         snapshot[pkg_norm] = entry
 
     return snapshot
@@ -72,9 +73,12 @@ def normalize_rea_report(raw_report: dict[str, Any]) -> dict[str, dict[str, str]
                 "version": str(item.get("version", "unknown")),
                 "discovery_method": str(item.get("method") or item.get("discovery_method") or "fs-scan"),
             }
-            sha = item.get("sha256") or item.get("binary_sha256")
-            if sha:
-                entry["binary_sha256"] = str(sha)
+            meta_sha = item.get("distribution_metadata_sha256")
+            bin_sha = item.get("sha256") or item.get("binary_sha256")
+            if meta_sha:
+                entry["distribution_metadata_sha256"] = str(meta_sha)
+            if bin_sha:
+                entry["binary_sha256"] = str(bin_sha)
             normalized[pkg_norm] = entry
         return normalized
 
@@ -104,6 +108,8 @@ def analyze_runtime_drift(
                 "rea:discovery-method": obs.get("discovery_method", "wheel-metadata"),
                 "rea:drift-status": "matched",
             }
+            if obs.get("distribution_metadata_sha256"):
+                props["rea:distribution-metadata-sha256"] = obs["distribution_metadata_sha256"]
             if obs.get("binary_sha256"):
                 props["rea:binary-sha256"] = obs["binary_sha256"]
         else:
@@ -127,8 +133,10 @@ def analyze_runtime_drift(
             {"name": "rea:drift-status", "value": "undeclared-in-repo"},
             {"name": "rea:runtime-observed", "value": "true"},
         ]
+        if obs.get("distribution_metadata_sha256"):
+            props_list.append({"name": "rea:distribution-metadata-sha256", "value": obs["distribution_metadata_sha256"]})
         if obs.get("binary_sha256"):
-            props_list.insert(0, {"name": "rea:binary-sha256", "value": obs["binary_sha256"]})
+            props_list.append({"name": "rea:binary-sha256", "value": obs["binary_sha256"]})
 
         undeclared_components.append(
             {

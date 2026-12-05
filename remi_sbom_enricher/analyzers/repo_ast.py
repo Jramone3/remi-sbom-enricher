@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import configparser
 import re
 from pathlib import Path
 from typing import Any
@@ -96,6 +97,21 @@ def _parse_requirements(repo_root: Path) -> dict[str, tuple[str, str]]:
                 constraint = match.group(2).strip() or "unpinned"
                 declared.setdefault(pkg_norm, ("pyproject.toml", constraint))
 
+    setup_cfg = repo_root / "setup.cfg"
+    if setup_cfg.exists():
+        parser = configparser.ConfigParser()
+        parser.read(setup_cfg, encoding="utf-8")
+        raw_install_requires = parser.get("options", "install_requires", fallback="")
+        for raw_line in raw_install_requires.splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            match = REQ_LINE_RE.match(line)
+            if match:
+                pkg_norm = _norm_pkg(match.group(1))
+                constraint = match.group(2).strip() or "unpinned"
+                declared.setdefault(pkg_norm, ("setup.cfg", constraint))
+
     return declared
 
 
@@ -125,9 +141,18 @@ def _scan_python_imports(repo_root: Path) -> set[str]:
     return imported
 
 
-def analyze_repository(repo_root: Path, base_bom: dict[str, Any]) -> dict[str, dict[str, str]]:
+def analyze_repository(
+    repo_root: Path,
+    base_bom: dict[str, Any],
+    extra_role_hints: dict[str, tuple[str, str, str]] | None = None,
+) -> dict[str, dict[str, str]]:
     declared = _parse_requirements(repo_root)
     imported = _scan_python_imports(repo_root)
+    role_map = dict(ROLE_HINTS)
+    if extra_role_hints:
+        for k, v in extra_role_hints.items():
+            role_map[_norm_pkg(k)] = v
+
     annotations: dict[str, dict[str, str]] = {}
 
     for comp in base_bom.get("components", []):
@@ -138,7 +163,7 @@ def analyze_repository(repo_root: Path, base_bom: dict[str, Any]) -> dict[str, d
 
         pkg_norm = _norm_pkg(name)
         manifest, constraint = declared.get(pkg_norm, ("transitive", "unpinned"))
-        role, sensitivity, airgap_ready = ROLE_HINTS.get(
+        role, sensitivity, airgap_ready = role_map.get(
             pkg_norm, ("unclassified", "none", "unknown")
         )
 

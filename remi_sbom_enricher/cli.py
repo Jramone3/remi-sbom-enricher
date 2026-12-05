@@ -10,16 +10,38 @@ from .analyzers.rea_bridge import (
     normalize_rea_report,
 )
 from .analyzers.repo_ast import analyze_repository
-from .merger import enrich_cyclonedx_bom
+from .merger import enrich_cyclonedx_bom, get_enricher_version
+
+
+def _load_roles_file(roles_path: Path) -> dict[str, tuple[str, str, str]]:
+    raw = json.loads(roles_path.read_text(encoding="utf-8"))
+    parsed: dict[str, tuple[str, str, str]] = {}
+    for pkg, spec in raw.items():
+        if isinstance(spec, (list, tuple)) and len(spec) == 3:
+            parsed[str(pkg)] = (str(spec[0]), str(spec[1]), str(spec[2]))
+        elif isinstance(spec, dict):
+            parsed[str(pkg)] = (
+                str(spec.get("architectural-role", "unclassified")),
+                str(spec.get("data-sensitivity", "none")),
+                str(spec.get("airgap-ready", "unknown")),
+            )
+    return parsed
 
 
 def main() -> int:
+    ver = get_enricher_version()
     parser = argparse.ArgumentParser(
         description="Enriquece un SBOM CycloneDX 1.7 con propiedades remi:* y rea:*."
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {ver}")
     parser.add_argument("--input", required=True, type=Path, help="Ruta al SBOM base (.cdx.json)")
     parser.add_argument("--output", required=True, type=Path, help="Ruta del SBOM enriquecido")
     parser.add_argument("--repo", type=Path, help="Ruta al repositorio a analizar estáticamente")
+    parser.add_argument(
+        "--roles-file",
+        type=Path,
+        help="JSON opcional para ampliar o sobrescribir la taxonomía de roles REMI",
+    )
     parser.add_argument(
         "--rea-report",
         type=Path,
@@ -45,9 +67,10 @@ def main() -> int:
     base_bom = json.loads(args.input.read_text(encoding="utf-8"))
     merged_annotations: dict[str, dict[str, str]] = {}
     undeclared_components = []
+    extra_roles = _load_roles_file(args.roles_file) if args.roles_file else None
 
     if args.repo:
-        for ref, props in analyze_repository(args.repo, base_bom).items():
+        for ref, props in analyze_repository(args.repo, base_bom, extra_role_hints=extra_roles).items():
             merged_annotations.setdefault(ref, {}).update(props)
 
     rea_data = None
@@ -67,7 +90,11 @@ def main() -> int:
         for ref, props in manual.items():
             merged_annotations.setdefault(ref, {}).update(props)
 
-    enriched = enrich_cyclonedx_bom(base_bom=base_bom, enrichment_by_ref=merged_annotations)
+    enriched = enrich_cyclonedx_bom(
+        base_bom=base_bom,
+        enrichment_by_ref=merged_annotations,
+        enricher_version=ver,
+    )
 
     if args.include_undeclared and undeclared_components:
         enriched.setdefault("components", []).extend(undeclared_components)

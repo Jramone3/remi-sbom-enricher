@@ -49,6 +49,12 @@ def test_enrich_deterministic_and_non_destructive():
     assert tool_names.count("remi-sbom-enricher") == 1
 
 
+def test_rejects_non_cyclonedx_17():
+    invalid_bom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}
+    with pytest.raises(ValueError):
+        enrich_cyclonedx_bom(invalid_bom, {})
+
+
 def test_schema_registry_rejects_invalid_values():
     with pytest.raises(ValueError):
         validate_property("remi:architectural-role", "invalid-role")

@@ -18,18 +18,19 @@ def sha256_file(path: Path) -> str:
 
 def run_poc() -> None:
     root = Path(__file__).resolve().parent
-    base_bom_path = root / "workspace_test/REMI_IA_Core/sbom/remi-ia-core-sbom.cdx.json"
-    repo_path = root / "workspace_test/REMI_IA_Core"
+    fixture_bom = root / "fixtures/base-sbom.cdx.json"
+    fixture_repo = root / "fixtures/sample_repo"
+    external_bom = root / "workspace_test/REMI_IA_Core/sbom/remi-ia-core-sbom.cdx.json"
+    external_repo = root / "workspace_test/REMI_IA_Core"
+
+    base_bom_path = external_bom if external_bom.exists() else fixture_bom
+    repo_path = external_repo if external_repo.exists() else fixture_repo
+
     out_dir = root / "workspace_test/poc_output"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    out_run1 = out_dir / "remi-ia-core.enriched.run1.cdx.json"
-    out_run2 = out_dir / "remi-ia-core.enriched.run2.cdx.json"
-
-    if not base_bom_path.exists():
-        raise FileNotFoundError(
-            f"No se encontró {base_bom_path}. Clona primero REMI_IA_Core en workspace_test/REMI_IA_Core."
-        )
+    out_run1 = out_dir / "remi-sbom.enriched.run1.cdx.json"
+    out_run2 = out_dir / "remi-sbom.enriched.run2.cdx.json"
 
     base_bom = json.loads(base_bom_path.read_text(encoding="utf-8"))
     rea_snapshot = collect_local_environment_snapshot()
@@ -63,6 +64,7 @@ def run_poc() -> None:
 
     print("=== REPORTE DE PoC: remi-sbom-enricher ===")
     print(f"SBOM base:          {base_bom_path.relative_to(root)}")
+    print(f"Repo analizado:     {repo_path.relative_to(root)}")
     print(f"Formato / Spec:     {enriched_1.get('bomFormat')} {enriched_1.get('specVersion')}")
     print(f"Herramientas:       {', '.join(tools)}")
     print(f"Componentes base:   {len(base_bom.get('components', []))}")
