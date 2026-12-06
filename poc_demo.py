@@ -90,7 +90,10 @@ def run_poc(bom_override: Path | None = None, repo_override: Path | None = None)
     print(f"Herramientas:       {', '.join(tools)}")
     print(f"Componentes base:   {len(base_bom.get('components', []))}")
     print(f"No declarados (Rea):{len(undeclared)}")
+    print("Alcance det.:       mismo snapshot local entre run1 y run2")
     print(f"Determinismo (SHA): {'OK (idéntico)' if is_deterministic else 'FALLO (difiere)'}")
+    if not is_deterministic:
+        raise SystemExit(1)
     print(f"SHA-256 salida:     {hash_1}")
     print("\nDetalle por componente:")
 
