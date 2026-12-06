@@ -1,5 +1,7 @@
 from pathlib import Path
+from types import SimpleNamespace
 from remi_sbom_enricher.analyzers import analyze_repository, analyze_runtime_drift
+from remi_sbom_enricher.analyzers import rea_bridge as rea_bridge_mod
 from remi_sbom_enricher.analyzers import repo_ast as repo_ast_mod
 
 META_HASH = "a" * 64
@@ -74,3 +76,19 @@ def test_pyproject_parsing_with_custom_toml_parser(tmp_path: Path, monkeypatch):
     props = analyze_repository(tmp_path, base_bom)
     assert props["pkg:pypi/fastapi@0.115.0"]["remi:source-manifest"] == "pyproject.toml"
     assert props["pkg:pypi/fastapi@0.115.0"]["remi:constraint"] == ">=0.115.0"
+
+
+def test_hash_compiled_binary_returns_empty_when_all_reads_fail(tmp_path: Path, monkeypatch):
+    so_file = tmp_path / "module.cpython-310-x86_64-linux-gnu.so"
+    so_file.write_bytes(b"\x7fELF")
+
+    def boom_read_bytes(self: Path) -> bytes:
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "read_bytes", boom_read_bytes)
+
+    fake_dist = SimpleNamespace(
+        files=["module.cpython-310-x86_64-linux-gnu.so"],
+        locate_file=lambda _rel: so_file,
+    )
+    assert rea_bridge_mod._hash_compiled_binary(fake_dist) == ""
