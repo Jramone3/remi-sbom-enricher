@@ -43,13 +43,15 @@ def _hash_compiled_binary(dist: importlib.metadata.Distribution) -> str:
         return ""
 
     hasher = hashlib.sha256()
+    read_count = 0
     for bp in sorted(binary_paths, key=lambda x: str(x)):
         try:
             hasher.update(bp.read_bytes())
+            read_count += 1
         except Exception:
             continue
-    digest = hasher.hexdigest()
-    return digest if len(binary_paths) > 0 and digest else ""
+
+    return hasher.hexdigest() if read_count > 0 else ""
 
 
 def _is_in_active_prefix(dist: importlib.metadata.Distribution) -> bool:

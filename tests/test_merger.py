@@ -7,6 +7,8 @@ from remi_sbom_enricher.cli import main as cli_main
 from remi_sbom_enricher.merger import enrich_cyclonedx_bom, get_enricher_version
 from remi_sbom_enricher.schema_registry import validate_property
 
+VALID_SHA256 = "c" * 64
+
 
 def test_enrich_deterministic_and_non_destructive():
     base_bom = {
@@ -36,6 +38,7 @@ def test_enrich_deterministic_and_non_destructive():
             "remi:architectural-role": "crypto-auth",
             "rea:runtime-observed": "true",
             "rea:drift-status": "matched",
+            "rea:binary-sha256": VALID_SHA256,
         }
     }
 
@@ -68,14 +71,27 @@ def test_rejects_non_cyclonedx_17_and_malformed_components():
     with pytest.raises(ValueError):
         enrich_cyclonedx_bom(malformed_comp_bom, {})
 
+    malformed_props_bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.7",
+        "components": [{"name": "pkg", "properties": [{"name": "x", "value": 123}]}],
+    }
+    with pytest.raises(ValueError):
+        enrich_cyclonedx_bom(malformed_props_bom, {})
 
-def test_schema_registry_rejects_invalid_values_and_unregistered_names():
+
+def test_schema_registry_rejects_invalid_values_and_hashes():
     with pytest.raises(ValueError):
         validate_property("remi:architectural-role", "invalid-role")
     with pytest.raises(ValueError):
         validate_property("unknown:prefix", "value")
     with pytest.raises(ValueError):
         validate_property("remi:unregistered-custom-prop", "value")
+    with pytest.raises(ValueError):
+        validate_property("rea:binary-sha256", "not-a-valid-sha256")
+    with pytest.raises(ValueError):
+        validate_property("rea:distribution-metadata-sha256", "1234")
+    assert validate_property("rea:binary-sha256", VALID_SHA256) == ("rea:binary-sha256", VALID_SHA256)
 
 
 def test_cli_end_to_end_with_setup_cfg_roles_and_undeclared(tmp_path: Path, monkeypatch, capsys):

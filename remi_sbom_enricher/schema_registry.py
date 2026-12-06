@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+
+SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 @dataclass(frozen=True)
 class PropertySpec:
     name: str
     allowed_values: tuple[str, ...] | None = None
+    pattern: re.Pattern[str] | None = None
     description: str = ""
 
 
@@ -61,10 +65,12 @@ PROPERTY_SPECS: dict[str, PropertySpec] = {
     ),
     "rea:distribution-metadata-sha256": PropertySpec(
         name="rea:distribution-metadata-sha256",
+        pattern=SHA256_RE,
         description="Hash SHA-256 de los metadatos de distribución (METADATA/RECORD/PKG-INFO).",
     ),
     "rea:binary-sha256": PropertySpec(
         name="rea:binary-sha256",
+        pattern=SHA256_RE,
         description="Hash SHA-256 de un artefacto binario/compilado real inspeccionado por Rea.",
     ),
     "rea:drift-status": PropertySpec(
@@ -92,5 +98,9 @@ def validate_property(name: str, value: str) -> tuple[str, str]:
     if spec.allowed_values is not None and cleaned not in spec.allowed_values:
         raise ValueError(
             f"Valor '{cleaned}' no válido para '{name}'. Permitidos: {', '.join(spec.allowed_values)}"
+        )
+    if spec.pattern is not None and not spec.pattern.match(cleaned):
+        raise ValueError(
+            f"Formato no válido para '{name}': se espera un hash SHA-256 hexadecimal de 64 caracteres."
         )
     return name, cleaned
