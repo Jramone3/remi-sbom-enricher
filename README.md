@@ -17,6 +17,7 @@
 ```text
 remi-sbom-enricher/
 ├── .github/workflows/ci.yml          # GitHub Actions CI matrix (Python 3.10, 3.11, 3.12)
+├── .gitignore                        # Git ignore rules
 ├── fixtures/
 │   ├── base-sbom.cdx.json            # Sample CycloneDX 1.7 base SBOM
 │   └── sample_repo/
@@ -53,9 +54,9 @@ remi-sbom-enricher/
   • architectural-role            • drift-status
   • data-sensitivity              • runtime-observed
   • airgap-ready                  • observed-version
-  • source-manifest               • distribution-metadata-sha256
-  • declared-constraint           • binary-sha256
-  • ast-imported                  • metadata rea:undeclared-packages
+  • source-manifest               • discovery-method
+  • constraint                    • distribution-metadata-sha256
+                                  • binary-sha256 (when binary present)
         │                                   │
         └─────────────────┬─────────────────┘
                           ▼
@@ -67,6 +68,7 @@ remi-sbom-enricher/
                           │
                           ▼
              lib4sbom / Downstream Security Tooling
+
 ```
 
 ## Controlled Property Vocabulary
@@ -75,17 +77,17 @@ Every injected property is validated against `remi_sbom_enricher/schema_registry
 
 | Property | Allowed Values / Format |
 | :--- | :--- |
-| **`remi:architectural-role`** | `core-inference`, `network-io`, `storage-db`, `crypto-auth`, `observability`, `ui-presentation`, `build-tooling`, `unclassified` |
-| **`remi:data-sensitivity`** | `public`, `internal`, `pii`, `credentials-keys` |
+| **`remi:architectural-role`** | `core-inference`, `network-io`, `web-ui`, `crypto-auth`, `storage-db`, `data-processing`, `cli-tooling`, `dev-only`, `unclassified` |
+| **`remi:data-sensitivity`** | `none`, `internal`, `pii`, `credentials-keys` |
 | **`remi:airgap-ready`** | `true`, `false`, `unknown` |
-| **`remi:source-manifest`** | Manifest filename (`pyproject.toml`, `requirements.txt`, `setup.cfg`, or `none`) |
-| **`remi:declared-constraint`** | Version specifier string or `none` |
-| **`remi:ast-imported`** | `true`, `false` |
-| **`rea:drift-status`** | `matched`, `version-mismatch`, `unused-in-runtime`, `undeclared-in-repo`, `not-probed` |
+| **`remi:source-manifest`** | `requirements.txt`, `pyproject.toml`, `setup.cfg`, `transitive`, `unknown` |
+| **`remi:constraint`** | Version constraint string or `unpinned` |
+| **`rea:drift-status`** | `matched`, `version-mismatch`, `unused-in-runtime`, `undeclared-in-repo`, `unverified` |
 | **`rea:runtime-observed`** | `true`, `false` |
-| **`rea:observed-version`** | Installed package version string (when observed) |
-| **`rea:distribution-metadata-sha256`** | SHA-256 digest of installed distribution `METADATA` |
-| **`rea:binary-sha256`** | SHA-256 digest of native/compiled binary artifact (when present) |
+| **`rea:observed-version`** | Observed package version string (when known) |
+| **`rea:discovery-method`** | `binary-strings`, `process-map`, `fs-scan`, `wheel-metadata`, `none` |
+| **`rea:distribution-metadata-sha256`** | SHA-256 hex digest of installed distribution metadata |
+| **`rea:binary-sha256`** | SHA-256 hex digest of inspected compiled/binary artifacts (when present) |
 
 ---
 

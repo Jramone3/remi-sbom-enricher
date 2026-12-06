@@ -24,6 +24,24 @@ def validate_cyclonedx_17(bom: dict[str, Any]) -> None:
         raise ValueError(
             f"Se requiere CycloneDX 1.7; recibido bomFormat={bom_format!r}, specVersion={spec_version!r}."
         )
+    components = bom.get("components")
+    if components is not None:
+        if not isinstance(components, list):
+            raise ValueError("El campo 'components' debe ser una lista.")
+        for comp in components:
+            if not isinstance(comp, dict):
+                raise ValueError("Cada componente en 'components' debe ser un objeto.")
+            props = comp.get("properties")
+            if props is not None:
+                if not isinstance(props, list):
+                    raise ValueError("El campo 'properties' de un componente debe ser una lista.")
+                for p in props:
+                    if (
+                        not isinstance(p, dict)
+                        or not isinstance(p.get("name"), str)
+                        or not isinstance(p.get("value"), str)
+                    ):
+                        raise ValueError("Cada propiedad debe tener 'name' y 'value' de tipo cadena.")
 
 
 def _sort_properties(props: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -77,10 +95,6 @@ def enrich_cyclonedx_bom(
     enricher_version: str | None = None,
     strict_spec: bool = True,
 ) -> dict[str, Any]:
-    """
-    Devuelve una copia enriquecida de un SBOM CycloneDX 1.7.
-    `enrichment_by_ref` mapea `purl` o `bom-ref` -> { "remi:...": "valor", ... }.
-    """
     if strict_spec:
         validate_cyclonedx_17(base_bom)
 

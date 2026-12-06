@@ -3,9 +3,8 @@ import sys
 from pathlib import Path
 import pytest
 
-from remi_sbom_enricher.merger import get_enricher_version
 from remi_sbom_enricher.cli import main as cli_main
-from remi_sbom_enricher.merger import enrich_cyclonedx_bom
+from remi_sbom_enricher.merger import enrich_cyclonedx_bom, get_enricher_version
 from remi_sbom_enricher.schema_registry import validate_property
 
 
@@ -56,7 +55,7 @@ def test_enrich_deterministic_and_non_destructive():
     assert sum(1 for name, _ in tool_entries if name == "remi-sbom-enricher") == 1
 
 
-def test_rejects_non_cyclonedx_17():
+def test_rejects_non_cyclonedx_17_and_malformed_components():
     invalid_spec_bom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}
     with pytest.raises(ValueError):
         enrich_cyclonedx_bom(invalid_spec_bom, {})
@@ -65,15 +64,21 @@ def test_rejects_non_cyclonedx_17():
     with pytest.raises(ValueError):
         enrich_cyclonedx_bom(invalid_format_bom, {})
 
+    malformed_comp_bom = {"bomFormat": "CycloneDX", "specVersion": "1.7", "components": ["bad"]}
+    with pytest.raises(ValueError):
+        enrich_cyclonedx_bom(malformed_comp_bom, {})
 
-def test_schema_registry_rejects_invalid_values():
+
+def test_schema_registry_rejects_invalid_values_and_unregistered_names():
     with pytest.raises(ValueError):
         validate_property("remi:architectural-role", "invalid-role")
     with pytest.raises(ValueError):
         validate_property("unknown:prefix", "value")
+    with pytest.raises(ValueError):
+        validate_property("remi:unregistered-custom-prop", "value")
 
 
-def test_cli_end_to_end_with_setup_cfg_and_roles_file(tmp_path: Path, monkeypatch, capsys):
+def test_cli_end_to_end_with_setup_cfg_roles_and_undeclared(tmp_path: Path, monkeypatch, capsys):
     repo_dir = tmp_path / "repo"
     repo_dir.mkdir()
     (repo_dir / "setup.cfg").write_text(
@@ -85,6 +90,19 @@ def test_cli_end_to_end_with_setup_cfg_and_roles_file(tmp_path: Path, monkeypatc
     roles_file = tmp_path / "roles.json"
     roles_file.write_text(
         json.dumps({"custompkg": ["storage-db", "internal", "true"]}),
+        encoding="utf-8",
+    )
+
+    rea_report = tmp_path / "rea.json"
+    rea_report.write_text(
+        json.dumps(
+            {
+                "discovered_artifacts": [
+                    {"name": "custompkg", "version": "1.0.0", "method": "wheel-metadata"},
+                    {"name": "extra-runtime-pkg", "version": "2.1.0", "method": "process-map"},
+                ]
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -117,6 +135,9 @@ def test_cli_end_to_end_with_setup_cfg_and_roles_file(tmp_path: Path, monkeypatc
             str(repo_dir),
             "--roles-file",
             str(roles_file),
+            "--rea-report",
+            str(rea_report),
+            "--include-undeclared",
             "--output",
             str(out_bom_path),
         ],
@@ -128,3 +149,4 @@ def test_cli_end_to_end_with_setup_cfg_and_roles_file(tmp_path: Path, monkeypatc
     assert by_name["custompkg"]["remi:architectural-role"] == "storage-db"
     assert by_name["ollama"]["remi:architectural-role"] == "core-inference"
     assert by_name["ollama"]["remi:airgap-ready"] == "true"
+    assert by_name["extra-runtime-pkg"]["rea:drift-status"] == "undeclared-in-repo"

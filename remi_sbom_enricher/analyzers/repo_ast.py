@@ -7,13 +7,15 @@ from pathlib import Path
 from typing import Any
 
 try:
-    import tomllib
+    import tomllib  # type: ignore[import-not-found]
 except ModuleNotFoundError:
-    tomllib = None  # type: ignore[assignment]
+    try:
+        import tomli as tomllib  # type: ignore[import-not-found,no-redef]
+    except ModuleNotFoundError:
+        tomllib = None  # type: ignore[assignment]
 
 REQ_LINE_RE = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*(?:\[[^\]]+\])?\s*(.*)$")
 
-# Mapeo de librerías a (architectural-role, data-sensitivity, airgap-ready)
 ROLE_HINTS: dict[str, tuple[str, str, str]] = {
     "openai": ("core-inference", "internal", "false"),
     "anthropic": ("core-inference", "internal", "false"),

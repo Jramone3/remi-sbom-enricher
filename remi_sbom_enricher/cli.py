@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from .analyzers.rea_bridge import (
     analyze_runtime_drift,
@@ -11,6 +12,7 @@ from .analyzers.rea_bridge import (
 )
 from .analyzers.repo_ast import analyze_repository
 from .merger import enrich_cyclonedx_bom, get_enricher_version
+from .schema_registry import validate_property
 
 
 def _load_roles_file(roles_path: Path) -> dict[str, tuple[str, str, str]]:
@@ -28,6 +30,20 @@ def _load_roles_file(roles_path: Path) -> dict[str, tuple[str, str, str]]:
     return parsed
 
 
+def _validate_undeclared_components(components: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    validated_components: list[dict[str, Any]] = []
+    for comp in components:
+        copied = dict(comp)
+        raw_props = copied.get("properties", [])
+        checked: list[dict[str, str]] = []
+        for prop in raw_props:
+            p_name, p_val = validate_property(str(prop.get("name", "")), str(prop.get("value", "")))
+            checked.append({"name": p_name, "value": p_val})
+        copied["properties"] = sorted(checked, key=lambda x: x["name"])
+        validated_components.append(copied)
+    return validated_components
+
+
 def main() -> int:
     ver = get_enricher_version()
     parser = argparse.ArgumentParser(
@@ -36,7 +52,12 @@ def main() -> int:
     parser.add_argument("--version", action="version", version=f"%(prog)s {ver}")
     parser.add_argument("--input", required=True, type=Path, help="Ruta al SBOM base (.cdx.json)")
     parser.add_argument("--output", required=True, type=Path, help="Ruta del SBOM enriquecido")
-    parser.add_argument("--repo", type=Path, help="Ruta al repositorio a analizar estáticamente")
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=Path("."),
+        help="Ruta al repositorio a analizar estáticamente (por defecto: .)",
+    )
     parser.add_argument(
         "--roles-file",
         type=Path,
@@ -66,7 +87,7 @@ def main() -> int:
 
     base_bom = json.loads(args.input.read_text(encoding="utf-8"))
     merged_annotations: dict[str, dict[str, str]] = {}
-    undeclared_components = []
+    undeclared_components: list[dict[str, Any]] = []
     extra_roles = _load_roles_file(args.roles_file) if args.roles_file else None
 
     if args.repo:
@@ -97,7 +118,9 @@ def main() -> int:
     )
 
     if args.include_undeclared and undeclared_components:
-        enriched.setdefault("components", []).extend(undeclared_components)
+        enriched.setdefault("components", []).extend(
+            _validate_undeclared_components(undeclared_components)
+        )
 
     args.output.write_text(
         json.dumps(enriched, indent=2, ensure_ascii=False) + "\n",

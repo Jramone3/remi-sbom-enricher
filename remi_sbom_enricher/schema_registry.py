@@ -50,10 +50,14 @@ PROPERTY_SPECS: dict[str, PropertySpec] = {
         allowed_values=("true", "false"),
         description="Evidencia de uso o presencia observada por Rea en el entorno.",
     ),
+    "rea:observed-version": PropertySpec(
+        name="rea:observed-version",
+        description="Versión del paquete observada en tiempo de ejecución o en snapshot.",
+    ),
     "rea:discovery-method": PropertySpec(
         name="rea:discovery-method",
         allowed_values=("binary-strings", "process-map", "fs-scan", "wheel-metadata", "none"),
-        description="Método de ingeniería inversa empleado por Rea.",
+        description="Método de observación o ingeniería inversa empleado por Rea.",
     ),
     "rea:distribution-metadata-sha256": PropertySpec(
         name="rea:distribution-metadata-sha256",
@@ -61,26 +65,29 @@ PROPERTY_SPECS: dict[str, PropertySpec] = {
     ),
     "rea:binary-sha256": PropertySpec(
         name="rea:binary-sha256",
-        description="Hash SHA-256 del artefacto o metadato inspeccionado por Rea.",
+        description="Hash SHA-256 de un artefacto binario/compilado real inspeccionado por Rea.",
     ),
     "rea:drift-status": PropertySpec(
         name="rea:drift-status",
-        allowed_values=("matched", "undeclared-in-repo", "unused-in-runtime", "unverified"),
-        description="Comparativa entre declaración en repo y observación en máquina.",
+        allowed_values=(
+            "matched",
+            "version-mismatch",
+            "unused-in-runtime",
+            "undeclared-in-repo",
+            "unverified",
+        ),
+        description="Comparativa entre declaración en repo/SBOM y observación en ejecución.",
     ),
 }
 
 
 def validate_property(name: str, value: str) -> tuple[str, str]:
+    if not isinstance(name, str) or name not in PROPERTY_SPECS:
+        raise ValueError(f"Propiedad no registrada o no permitida en el esquema: '{name}'.")
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"La propiedad '{name}' requiere un valor de texto no vacío.")
 
-    spec = PROPERTY_SPECS.get(name)
-    if spec is None:
-        if not (name.startswith("remi:") or name.startswith("rea:")):
-            raise ValueError(f"Espacio de nombres no permitido en propiedad: '{name}'.")
-        return name, value.strip()
-
+    spec = PROPERTY_SPECS[name]
     cleaned = value.strip()
     if spec.allowed_values is not None and cleaned not in spec.allowed_values:
         raise ValueError(

@@ -7,6 +7,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ..schema_registry import validate_property
+
+BINARY_SUFFIXES = {".so", ".pyd", ".dylib", ".dll", ".exe"}
+
 
 def _norm_pkg(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name.strip().lower())
@@ -23,11 +27,32 @@ def _hash_distribution_metadata(dist: importlib.metadata.Distribution) -> str:
     return ""
 
 
+def _hash_compiled_binary(dist: importlib.metadata.Distribution) -> str:
+    try:
+        files = dist.files or []
+    except Exception:
+        return ""
+
+    binary_paths: list[Path] = []
+    for rel_file in files:
+        p = Path(str(dist.locate_file(rel_file)))
+        if p.is_file() and p.suffix.lower() in BINARY_SUFFIXES:
+            binary_paths.append(p)
+
+    if not binary_paths:
+        return ""
+
+    hasher = hashlib.sha256()
+    for bp in sorted(binary_paths, key=lambda x: str(x)):
+        try:
+            hasher.update(bp.read_bytes())
+        except Exception:
+            continue
+    digest = hasher.hexdigest()
+    return digest if len(binary_paths) > 0 and digest else ""
+
+
 def _is_in_active_prefix(dist: importlib.metadata.Distribution) -> bool:
-    """
-    Evita capturar cientos de paquetes del sistema fuera del prefijo activo
-    (por ejemplo /usr/lib/python3/dist-packages cuando se trabaja en un venv).
-    """
     try:
         loc = Path(str(dist._path)).resolve()  # type: ignore[attr-defined]
         prefix = Path(sys.prefix).resolve()
@@ -46,6 +71,7 @@ def collect_local_environment_snapshot(scope_to_prefix: bool = True) -> dict[str
             continue
         pkg_norm = _norm_pkg(raw_name)
         meta_sha256_hex = _hash_distribution_metadata(dist)
+        bin_sha256_hex = _hash_compiled_binary(dist)
 
         entry: dict[str, str] = {
             "name": raw_name,
@@ -54,7 +80,8 @@ def collect_local_environment_snapshot(scope_to_prefix: bool = True) -> dict[str
         }
         if meta_sha256_hex:
             entry["distribution_metadata_sha256"] = meta_sha256_hex
-            entry["binary_sha256"] = meta_sha256_hex
+        if bin_sha256_hex:
+            entry["binary_sha256"] = bin_sha256_hex
         snapshot[pkg_norm] = entry
 
     return snapshot
@@ -103,11 +130,23 @@ def analyze_runtime_drift(
         obs = rea_observations.get(pkg_norm)
 
         if obs is not None:
+            obs_ver = str(obs.get("version", "")).strip()
+            comp_ver = str(comp.get("version", "")).strip()
+            has_obs_ver = bool(obs_ver) and obs_ver.lower() != "unknown"
+            has_comp_ver = bool(comp_ver) and comp_ver.lower() != "unknown"
+
+            if has_obs_ver and has_comp_ver and obs_ver != comp_ver:
+                drift_status = "version-mismatch"
+            else:
+                drift_status = "matched"
+
             props: dict[str, str] = {
                 "rea:runtime-observed": "true",
                 "rea:discovery-method": obs.get("discovery_method", "wheel-metadata"),
-                "rea:drift-status": "matched",
+                "rea:drift-status": drift_status,
             }
+            if has_obs_ver:
+                props["rea:observed-version"] = obs_ver
             if obs.get("distribution_metadata_sha256"):
                 props["rea:distribution-metadata-sha256"] = obs["distribution_metadata_sha256"]
             if obs.get("binary_sha256"):
@@ -126,17 +165,24 @@ def analyze_runtime_drift(
         if pkg_norm in declared_norms:
             continue
         raw_name = obs.get("name", pkg_norm)
-        version = obs.get("version", "unknown")
+        version = str(obs.get("version", "unknown")).strip() or "unknown"
         purl = f"pkg:pypi/{pkg_norm}@{version}" if version != "unknown" else f"pkg:pypi/{pkg_norm}"
-        props_list = [
-            {"name": "rea:discovery-method", "value": obs.get("discovery_method", "fs-scan")},
-            {"name": "rea:drift-status", "value": "undeclared-in-repo"},
-            {"name": "rea:runtime-observed", "value": "true"},
-        ]
+        raw_props: dict[str, str] = {
+            "rea:discovery-method": obs.get("discovery_method", "fs-scan"),
+            "rea:drift-status": "undeclared-in-repo",
+            "rea:runtime-observed": "true",
+        }
+        if version != "unknown":
+            raw_props["rea:observed-version"] = version
         if obs.get("distribution_metadata_sha256"):
-            props_list.append({"name": "rea:distribution-metadata-sha256", "value": obs["distribution_metadata_sha256"]})
+            raw_props["rea:distribution-metadata-sha256"] = obs["distribution_metadata_sha256"]
         if obs.get("binary_sha256"):
-            props_list.append({"name": "rea:binary-sha256", "value": obs["binary_sha256"]})
+            raw_props["rea:binary-sha256"] = obs["binary_sha256"]
+
+        validated_list = [
+            {"name": k, "value": v}
+            for k, v in (validate_property(pk, pv) for pk, pv in raw_props.items())
+        ]
 
         undeclared_components.append(
             {
@@ -145,7 +191,7 @@ def analyze_runtime_drift(
                 "name": raw_name,
                 "version": version,
                 "purl": purl,
-                "properties": sorted(props_list, key=lambda x: x["name"]),
+                "properties": sorted(validated_list, key=lambda x: x["name"]),
             }
         )
 
