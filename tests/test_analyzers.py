@@ -22,11 +22,17 @@ def test_repo_ast_and_rea_bridge(tmp_path: Path):
     assert remi_props["pkg:pypi/urllib3@2.2.2"]["remi:source-manifest"] == "transitive"
 
     rea_obs = {
-        "requests": {"discovery_method": "wheel-metadata", "binary_sha256": "abc123"},
+        "requests": {
+            "discovery_method": "wheel-metadata",
+            "distribution_metadata_sha256": "meta456",
+            "binary_sha256": "abc123",
+        },
         "psutil": {"name": "psutil", "version": "6.0.0", "discovery_method": "process-map"},
     }
     rea_props, undeclared = analyze_runtime_drift(base_bom, rea_obs)
     assert rea_props["pkg:pypi/requests@2.32.3"]["rea:drift-status"] == "matched"
+    assert rea_props["pkg:pypi/requests@2.32.3"]["rea:distribution-metadata-sha256"] == "meta456"
+    assert rea_props["pkg:pypi/requests@2.32.3"]["rea:binary-sha256"] == "abc123"
     assert rea_props["pkg:pypi/cryptography@43.0.1"]["rea:drift-status"] == "unused-in-runtime"
     assert len(undeclared) == 1
     assert undeclared[0]["name"] == "psutil"

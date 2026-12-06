@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -16,15 +17,32 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run_poc() -> None:
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Ejecuta el PoC determinista de remi-sbom-enricher usando fixtures por defecto."
+    )
+    parser.add_argument(
+        "--bom",
+        type=Path,
+        default=None,
+        help="Ruta opcional a un SBOM CycloneDX 1.7 base (por defecto usa fixtures/base-sbom.cdx.json).",
+    )
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="Ruta opcional a un repositorio objetivo (por defecto usa fixtures/sample_repo).",
+    )
+    return parser.parse_args()
+
+
+def run_poc(bom_override: Path | None = None, repo_override: Path | None = None) -> None:
     root = Path(__file__).resolve().parent
     fixture_bom = root / "fixtures/base-sbom.cdx.json"
     fixture_repo = root / "fixtures/sample_repo"
-    external_bom = root / "workspace_test/REMI_IA_Core/sbom/remi-ia-core-sbom.cdx.json"
-    external_repo = root / "workspace_test/REMI_IA_Core"
 
-    base_bom_path = external_bom if external_bom.exists() else fixture_bom
-    repo_path = external_repo if external_repo.exists() else fixture_repo
+    base_bom_path = bom_override if bom_override is not None else fixture_bom
+    repo_path = repo_override if repo_override is not None else fixture_repo
 
     out_dir = root / "workspace_test/poc_output"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -62,9 +80,12 @@ def run_poc() -> None:
         if isinstance(t, dict)
     ]
 
+    bom_label = str(base_bom_path.relative_to(root)) if base_bom_path.is_relative_to(root) else str(base_bom_path)
+    repo_label = str(repo_path.relative_to(root)) if repo_path.is_relative_to(root) else str(repo_path)
+
     print("=== REPORTE DE PoC: remi-sbom-enricher ===")
-    print(f"SBOM base:          {base_bom_path.relative_to(root)}")
-    print(f"Repo analizado:     {repo_path.relative_to(root)}")
+    print(f"SBOM base:          {bom_label}")
+    print(f"Repo analizado:     {repo_label}")
     print(f"Formato / Spec:     {enriched_1.get('bomFormat')} {enriched_1.get('specVersion')}")
     print(f"Herramientas:       {', '.join(tools)}")
     print(f"Componentes base:   {len(base_bom.get('components', []))}")
@@ -85,4 +106,5 @@ def run_poc() -> None:
 
 
 if __name__ == "__main__":
-    run_poc()
+    args = parse_args()
+    run_poc(bom_override=args.bom, repo_override=args.repo)

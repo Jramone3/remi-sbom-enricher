@@ -35,6 +35,42 @@ def _sort_properties(props: list[dict[str, str]]) -> list[dict[str, str]]:
     return [{"name": k, "value": dedup[k]} for k in sorted(dedup.keys())]
 
 
+def _dedup_tool_components(
+    tool_components: list[Any],
+    enricher_name: str,
+    resolved_version: str,
+) -> list[Any]:
+    seen_keys: set[tuple[str, str]] = set()
+    normalized: list[Any] = []
+
+    for item in tool_components:
+        if not isinstance(item, dict):
+            normalized.append(item)
+            continue
+        name = item.get("name")
+        version = item.get("version")
+        if isinstance(name, str) and isinstance(version, str):
+            if name == enricher_name and version != resolved_version:
+                continue
+            key = (name, version)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+        normalized.append(copy.deepcopy(item))
+
+    enricher_key = (enricher_name, resolved_version)
+    if enricher_key not in seen_keys:
+        normalized.append(
+            {
+                "type": "application",
+                "name": enricher_name,
+                "version": resolved_version,
+            }
+        )
+
+    return normalized
+
+
 def enrich_cyclonedx_bom(
     base_bom: dict[str, Any],
     enrichment_by_ref: dict[str, dict[str, str]],
@@ -73,18 +109,10 @@ def enrich_cyclonedx_bom(
     tools = metadata.setdefault("tools", {})
     if isinstance(tools, dict):
         tool_components = tools.setdefault("components", [])
-        tool_entry = {
-            "type": "application",
-            "name": "remi-sbom-enricher",
-            "version": resolved_version,
-        }
-        already_present = any(
-            isinstance(t, dict)
-            and t.get("name") == "remi-sbom-enricher"
-            and t.get("version") == resolved_version
-            for t in tool_components
+        tools["components"] = _dedup_tool_components(
+            tool_components=tool_components,
+            enricher_name="remi-sbom-enricher",
+            resolved_version=resolved_version,
         )
-        if not already_present:
-            tool_components.append(tool_entry)
 
     return bom
