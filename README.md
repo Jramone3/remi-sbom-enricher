@@ -136,16 +136,16 @@ Runs two consecutive enrichment passes over `fixtures/base-sbom.cdx.json` and `f
 
 ```bash
 python3 poc_demo.py
-python3 poc_demo.py --bom <ruta/a/base-sbom.cdx.json> --repo <ruta/al/repo>
+python3 poc_demo.py --bom <path/to/base-sbom.cdx.json> --repo <path/to/repo>
 ```
 ### Enrich an Existing CycloneDX 1.7 SBOM (`remi-enrich`)
 
 ```bash
 remi-enrich \
-  --input <ruta/a/base-sbom.cdx.json> \
-  --repo <ruta/al/repo> \
+  --input <path/to/base-sbom.cdx.json> \
+  --repo <path/to/repo> \
   --probe-local \
-  --output <ruta/a/enriched-sbom.cdx.json>
+  --output <path/to/enriched-sbom.cdx.json>
 ```
 
 #### Available CLI Flags (`remi-enrich --help`)
