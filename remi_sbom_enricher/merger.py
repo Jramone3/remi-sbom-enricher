@@ -7,13 +7,17 @@ from typing import Any
 
 from .schema_registry import validate_property
 
-
 def get_enricher_version() -> str:
     try:
         return pkg_version("remi-sbom-enricher")
     except PackageNotFoundError:
         return "0.1.0"
 
+def _iter_components_recursive(components: list[Any]):
+    for comp in components:
+        yield comp
+        if isinstance(comp, dict) and isinstance(comp.get("components"), list):
+            yield from _iter_components_recursive(comp["components"])
 
 def validate_cyclonedx_17(bom: dict[str, Any]) -> None:
     if not isinstance(bom, dict):
@@ -28,9 +32,12 @@ def validate_cyclonedx_17(bom: dict[str, Any]) -> None:
     if components is not None:
         if not isinstance(components, list):
             raise ValueError("El campo 'components' debe ser una lista.")
-        for comp in components:
+        for comp in _iter_components_recursive(components):
             if not isinstance(comp, dict):
-                raise ValueError("Cada componente en 'components' debe ser un objeto.")
+                raise ValueError("Cada componente en 'components' debe ser un objeto JSON.")
+            nested = comp.get("components")
+            if nested is not None and not isinstance(nested, list):
+                raise ValueError("El campo 'components' anidado debe ser una lista.")
             props = comp.get("properties")
             if props is not None:
                 if not isinstance(props, list):
@@ -41,8 +48,7 @@ def validate_cyclonedx_17(bom: dict[str, Any]) -> None:
                         or not isinstance(p.get("name"), str)
                         or not isinstance(p.get("value"), str)
                     ):
-                        raise ValueError("Cada propiedad debe tener 'name' y 'value' de tipo cadena.")
-
+                        raise ValueError("Cada propiedad debe tener 'name' y 'value' de tipo texto.")
 
 def _sort_properties(props: list[dict[str, str]]) -> list[dict[str, str]]:
     dedup: dict[str, str] = {}
