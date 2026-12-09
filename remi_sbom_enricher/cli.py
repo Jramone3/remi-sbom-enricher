@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +44,34 @@ def _validate_undeclared_components(components: list[dict[str, Any]]) -> list[di
         copied["properties"] = sorted(checked, key=lambda x: x["name"])
         validated_components.append(copied)
     return validated_components
+
+
+def _write_json_atomic(output_path: Path, payload: dict[str, Any]) -> None:
+    parent = output_path.parent if str(output_path.parent) else Path(".")
+    parent.mkdir(parents=True, exist_ok=True)
+    serialized = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=parent,
+            prefix=f".{output_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            tmp_file.write(serialized)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_path, output_path)
+    except Exception:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+        raise
 
 
 def main() -> int:
@@ -85,6 +115,14 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    if not args.input.is_file():
+        raise FileNotFoundError(f"No existe el archivo SBOM de entrada: {args.input}")
+    if args.repo and not args.repo.exists():
+        raise FileNotFoundError(f"No existe la ruta del repositorio: {args.repo}")
+    for opt_path in (args.roles_file, args.rea_report, args.annotations):
+        if opt_path is not None and not opt_path.is_file():
+            raise FileNotFoundError(f"No existe el archivo indicado: {opt_path}")
+
     base_bom = json.loads(args.input.read_text(encoding="utf-8"))
     merged_annotations: dict[str, dict[str, str]] = {}
     undeclared_components: list[dict[str, Any]] = []
@@ -122,10 +160,7 @@ def main() -> int:
             _validate_undeclared_components(undeclared_components)
         )
 
-    args.output.write_text(
-        json.dumps(enriched, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    _write_json_atomic(args.output, enriched)
     return 0
 
 

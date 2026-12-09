@@ -26,6 +26,28 @@ def _hash_distribution_metadata(dist: importlib.metadata.Distribution) -> str:
             continue
     return ""
 
+def _hash_file_chunks(
+    path: Path,
+    hasher: hashlib._Hash,
+    chunk_size: int = 65536,
+    max_bytes: int | None = None,
+) -> bool:
+    total = 0
+    try:
+        with path.open("rb") as fh:
+            while True:
+                to_read = chunk_size if max_bytes is None else min(chunk_size, max_bytes - total)
+                if to_read <= 0:
+                    break
+                chunk = fh.read(to_read)
+                if not chunk:
+                    break
+                hasher.update(chunk)
+                total += len(chunk)
+    except Exception:
+        return False
+    return total > 0
+
 
 def _hash_compiled_binary(dist: importlib.metadata.Distribution) -> str:
     try:
@@ -46,13 +68,12 @@ def _hash_compiled_binary(dist: importlib.metadata.Distribution) -> str:
     read_count = 0
     for bp in sorted(binary_paths, key=lambda x: str(x)):
         try:
-            hasher.update(bp.read_bytes())
-            read_count += 1
+            if _hash_file_chunks(bp, hasher):
+                read_count += 1
         except Exception:
             continue
 
     return hasher.hexdigest() if read_count > 0 else ""
-
 
 def _is_in_active_prefix(dist: importlib.metadata.Distribution) -> bool:
     try:

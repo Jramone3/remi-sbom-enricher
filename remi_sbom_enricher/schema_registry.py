@@ -89,13 +89,19 @@ PROPERTY_SPECS: dict[str, PropertySpec] = {
 
 def validate_property(name: str, value: str) -> tuple[str, str]:
     if not isinstance(name, str) or name not in PROPERTY_SPECS:
-        raise ValueError(f"Propiedad no registrada o no permitida en el esquema: '{name}'.")
+        raise ValueError(f"Propiedad no registrada o no permitida en el esquema: {name!r}")
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"La propiedad '{name}' requiere un valor de texto no vacío.")
 
     spec = PROPERTY_SPECS[name]
     cleaned = value.strip()
-    if spec.allowed_values is not None and cleaned not in spec.allowed_values:
+    if name == "remi:source-manifest":
+        is_req_variant = re.fullmatch(r"requirements[A-Za-z0-9_.-]*\.txt", cleaned) is not None
+        if not is_req_variant and spec.allowed_values is not None and cleaned not in spec.allowed_values:
+            raise ValueError(
+                f"Valor '{cleaned}' no válido para '{name}'. Permitidos: {', '.join(spec.allowed_values)} o requirements*.txt"
+            )
+    elif spec.allowed_values is not None and cleaned not in spec.allowed_values:
         raise ValueError(
             f"Valor '{cleaned}' no válido para '{name}'. Permitidos: {', '.join(spec.allowed_values)}"
         )

@@ -82,10 +82,10 @@ def test_hash_compiled_binary_returns_empty_when_all_reads_fail(tmp_path: Path, 
     so_file = tmp_path / "module.cpython-310-x86_64-linux-gnu.so"
     so_file.write_bytes(b"\x7fELF")
 
-    def boom_read_bytes(self: Path) -> bytes:
+    def boom_open(self: Path, *args, **kwargs):
         raise OSError("permission denied")
 
-    monkeypatch.setattr(Path, "read_bytes", boom_read_bytes)
+    monkeypatch.setattr(Path, "open", boom_open)
 
     fake_dist = SimpleNamespace(
         files=["module.cpython-310-x86_64-linux-gnu.so"],

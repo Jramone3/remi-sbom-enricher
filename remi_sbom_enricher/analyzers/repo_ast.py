@@ -173,9 +173,7 @@ def analyze_repository(
             role = "cli-tooling" if "cli" in pkg_norm else "data-processing"
 
         annotations[ref] = {
-            "remi:source-manifest": manifest if manifest in {
-                "requirements.txt", "pyproject.toml", "setup.cfg", "transitive", "unknown"
-            } else "requirements.txt",
+            "remi:source-manifest": manifest,
             "remi:constraint": constraint,
             "remi:architectural-role": role,
             "remi:data-sensitivity": sensitivity,
