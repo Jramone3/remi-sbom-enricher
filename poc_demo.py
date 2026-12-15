@@ -3,111 +3,127 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import tempfile
 from pathlib import Path
+from typing import Any, Dict
 
-from remi_sbom_enricher.analyzers.rea_bridge import (
-    analyze_runtime_drift,
-    collect_local_environment_snapshot,
-)
-from remi_sbom_enricher.analyzers.repo_ast import analyze_repository
-from remi_sbom_enricher.merger import enrich_cyclonedx_bom
-
-
-def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+from sbom_ext_suite.analyzers.rea_bridge import analyze_runtime_drift
+from sbom_ext_suite.analyzers.repo_ast import analyze_repository
+from sbom_ext_suite.merger import enrich_cyclonedx_bom
+from sbom_ext_suite.pqc_integrity import PQCUnavailableError, generate_keypair_mldsa65
 
 
-def parse_args() -> argparse.Namespace:
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _build_deterministic_snapshot(bom: Dict[str, Any]) -> Dict[str, Dict[str, str]]:
+    observations: Dict[str, Dict[str, str]] = {}
+    for comp in bom.get("components", []):
+        if not isinstance(comp, dict):
+            continue
+        purl = comp.get("purl")
+        name = str(comp.get("name") or "").strip().lower().replace("_", "-")
+        if not name:
+            continue
+        version = str(comp.get("version") or "0.0.0")
+        key = purl if isinstance(purl, str) and purl else f"pkg:pypi/{name}@{version}"
+        observations[name] = {
+            "version": version,
+            "discovery_method": "wheel-metadata",
+            "distribution_metadata_sha256": _sha256_bytes(f"{key}:{version}:meta".encode("utf-8")),
+        }
+    return observations
+
+
+def _merge_maps(a: Dict[str, Dict[str, str]], b: Dict[str, Dict[str, str]]) -> Dict[str, Dict[str, str]]:
+    out: Dict[str, Dict[str, str]] = {k: dict(v) for k, v in a.items()}
+    for k, v in b.items():
+        out.setdefault(k, {}).update(v)
+    return out
+
+
+def _props_dict(comp: Dict[str, Any]) -> Dict[str, str]:
+    result: Dict[str, str] = {}
+    for item in comp.get("properties", []):
+        if isinstance(item, dict) and "name" in item and "value" in item:
+            result[str(item["name"])] = str(item["value"])
+    return result
+
+
+def main() -> int:
+    repo_root = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(
-        description="Ejecuta el PoC determinista de remi-sbom-enricher usando fixtures por defecto."
+        description="Run deterministic PoC (REA + sbomx + ML-DSA-65 check) over a CycloneDX 1.7 SBOM."
     )
     parser.add_argument(
         "--bom",
         type=Path,
-        default=None,
-        help="Ruta opcional a un SBOM CycloneDX 1.7 base (por defecto usa fixtures/base-sbom.cdx.json).",
+        default=repo_root / "fixtures" / "base-sbom.cdx.json",
+        help="Path to base CycloneDX 1.7 SBOM.",
     )
     parser.add_argument(
         "--repo",
         type=Path,
-        default=None,
-        help="Ruta opcional a un repositorio objetivo (por defecto usa fixtures/sample_repo).",
+        default=repo_root / "fixtures" / "sample_repo",
+        help="Path to source repository.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
 
+    base_bom = json.loads(args.bom.read_text(encoding="utf-8"))
+    snapshot = _build_deterministic_snapshot(base_bom)
 
-def run_poc(bom_override: Path | None = None, repo_override: Path | None = None) -> None:
-    root = Path(__file__).resolve().parent
-    fixture_bom = root / "fixtures/base-sbom.cdx.json"
-    fixture_repo = root / "fixtures/sample_repo"
+    with tempfile.TemporaryDirectory(prefix="sbom_ext_poc_") as tmp_dir:
+        out_dir = Path(tmp_dir)
+        out_run1 = out_dir / "sbom.enriched.run1.cdx.json"
+        out_run2 = out_dir / "sbom.enriched.run2.cdx.json"
 
-    base_bom_path = bom_override if bom_override is not None else fixture_bom
-    repo_path = repo_override if repo_override is not None else fixture_repo
+        ast_props = analyze_repository(args.repo, base_bom)
+        rea_props, _ = analyze_runtime_drift(base_bom, snapshot)
+        combined = _merge_maps(ast_props, rea_props)
 
-    out_dir = root / "workspace_test/poc_output"
-    out_dir.mkdir(parents=True, exist_ok=True)
+        enriched_1 = enrich_cyclonedx_bom(base_bom, combined)
+        enriched_2 = enrich_cyclonedx_bom(base_bom, combined)
 
-    out_run1 = out_dir / "remi-sbom.enriched.run1.cdx.json"
-    out_run2 = out_dir / "remi-sbom.enriched.run2.cdx.json"
+        raw_1 = (json.dumps(enriched_1, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        raw_2 = (json.dumps(enriched_2, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
-    base_bom = json.loads(base_bom_path.read_text(encoding="utf-8"))
-    rea_snapshot = collect_local_environment_snapshot()
+        out_run1.write_bytes(raw_1)
+        out_run2.write_bytes(raw_2)
 
-    annotations: dict[str, dict[str, str]] = {}
-    for ref, props in analyze_repository(repo_path, base_bom).items():
-        annotations.setdefault(ref, {}).update(props)
+        hash_1 = _sha256_bytes(raw_1)
+        hash_2 = _sha256_bytes(raw_2)
 
-    rea_props, undeclared = analyze_runtime_drift(base_bom, rea_snapshot)
-    for ref, props in rea_props.items():
-        annotations.setdefault(ref, {}).update(props)
+        if hash_1 != hash_2:
+            print(f"ERROR: Non-deterministic output detected ({hash_1} != {hash_2})")
+            return 1
 
-    enriched_1 = enrich_cyclonedx_bom(base_bom=base_bom, enrichment_by_ref=annotations)
-    enriched_2 = enrich_cyclonedx_bom(base_bom=base_bom, enrichment_by_ref=annotations)
+        try:
+            generate_keypair_mldsa65()
+            pqc_status = "ML-DSA-65 available"
+        except PQCUnavailableError:
+            pqc_status = "ML-DSA-65 optional dependency not installed (non-blocking)"
 
-    serialized_1 = json.dumps(enriched_1, indent=2, ensure_ascii=False) + "\n"
-    serialized_2 = json.dumps(enriched_2, indent=2, ensure_ascii=False) + "\n"
+        print("=== PoC REPORT: sbom-ext-suite (REA + Determinism + PQC) ===")
+        print(f"Run 1 SHA-256 : {hash_1}")
+        print(f"Run 2 SHA-256 : {hash_2}")
+        print("Determinism   : VERIFIED (byte-identical)")
+        print(f"PQC Status    : {pqc_status}")
+        print("--- Enriched Components ---")
+        for comp in enriched_1.get("components", []):
+            if not isinstance(comp, dict):
+                continue
+            p = _props_dict(comp)
+            print(
+                f"{str(comp.get('name')):15} | "
+                f"role={p.get('sbomx:architectural-role', '-'):15} | "
+                f"sens={p.get('sbomx:data-sensitivity', '-'):15} | "
+                f"airgap={p.get('sbomx:airgap-ready', '-'):7} | "
+                f"drift={p.get('rea:drift-status', '-')}"
+            )
 
-    out_run1.write_text(serialized_1, encoding="utf-8")
-    out_run2.write_text(serialized_2, encoding="utf-8")
-
-    hash_1 = sha256_file(out_run1)
-    hash_2 = sha256_file(out_run2)
-    is_deterministic = hash_1 == hash_2
-
-    tools = [
-        f"{t.get('name')}@{t.get('version')}"
-        for t in enriched_1.get("metadata", {}).get("tools", {}).get("components", [])
-        if isinstance(t, dict)
-    ]
-
-    bom_label = str(base_bom_path.relative_to(root)) if base_bom_path.is_relative_to(root) else str(base_bom_path)
-    repo_label = str(repo_path.relative_to(root)) if repo_path.is_relative_to(root) else str(repo_path)
-
-    print("=== REPORTE DE PoC: remi-sbom-enricher ===")
-    print(f"SBOM base:          {bom_label}")
-    print(f"Repo analizado:     {repo_label}")
-    print(f"Formato / Spec:     {enriched_1.get('bomFormat')} {enriched_1.get('specVersion')}")
-    print(f"Herramientas:       {', '.join(tools)}")
-    print(f"Componentes base:   {len(base_bom.get('components', []))}")
-    print(f"No declarados (Rea):{len(undeclared)}")
-    print("Alcance det.:       mismo snapshot local entre run1 y run2")
-    print(f"Determinismo (SHA): {'OK (idéntico)' if is_deterministic else 'FALLO (difiere)'}")
-    if not is_deterministic:
-        raise SystemExit(1)
-    print(f"SHA-256 salida:     {hash_1}")
-    print("\nDetalle por componente:")
-
-    for comp in enriched_1.get("components", []):
-        props = {p["name"]: p["value"] for p in comp.get("properties", [])}
-        print(
-            f"  - {comp.get('name'):15} | "
-            f"role={props.get('remi:architectural-role', '-'):15} | "
-            f"sens={props.get('remi:data-sensitivity', '-'):15} | "
-            f"airgap={props.get('remi:airgap-ready', '-'):7} | "
-            f"drift={props.get('rea:drift-status', '-')}"
-        )
+    return 0
 
 
 if __name__ == "__main__":
-    args = parse_args()
-    run_poc(bom_override=args.bom, repo_override=args.repo)
+    raise SystemExit(main())

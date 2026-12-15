@@ -3,20 +3,24 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "remi-sbom-enricher"
+name = "sbom-ext-suite"
 version = "0.1.0"
-description = "Enriquecedor determinista de SBOM CycloneDX 1.7 con metadatos REMI y Rea."
+description = "Modular extensions (REA, PoC, and ML-DSA-65 PQC) for CycloneDX 1.7 SBOM workflows."
+readme = "README.md"
 requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
 dependencies = [
-  "tomli>=2.0.0; python_version < '3.11'",
+    "tomli>=2.0.0; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+pqc = [
+    "liboqs-python>=0.10.0",
 ]
 
 [project.scripts]
-remi-enrich = "remi_sbom_enricher.cli:main"
+sbom-ext = "sbom_ext_suite.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["remi_sbom_enricher*"]
-
-[tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["tests"]
+where = ["."]
+include = ["sbom_ext_suite*"]
