@@ -92,8 +92,9 @@ Verified end-to-end using `sbom4python` to generate a CycloneDX 1.7 base SBOM an
 ## Installation & Quickstart
 
 ```bash
-git clone <repository-url>
+git clone <repository-url> sbom-ext-suite
 cd sbom-ext-suite
+git checkout v0.1.0
 pip install --no-build-isolation -e .
 
 ```
@@ -112,6 +113,7 @@ sbom-ext \
   --input <path/to/base-sbom.cdx.json> \
   --output <path/to/enriched-sbom.cdx.json> \
   --repo <path/to/repo>
+  --roles-file examples/roles-override.example.json
 
 ```
 
@@ -122,6 +124,12 @@ pytest -v
 python3 poc_demo.py
 
 ```
+## Versioning & Team Operations
+
+* **Current Release:** `v0.1.0`
+* **Operational Guide:** See `OPERATIONS.md` for versioning rules, pinned installation, and CI verification.
+* **Role Overrides:** See `examples/roles-override.example.json` for custom package classifications.
+
 
 ## License
 

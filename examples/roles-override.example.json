@@ -1,0 +1,5 @@
+{
+  "fastapi": ["network-io", "internal", "false"],
+  "cryptography": ["crypto-auth", "credentials-keys", "true"],
+  "custompkg": ["data-processing", "none", "true"]
+}
