@@ -28,10 +28,13 @@ def _build_deterministic_snapshot(bom: Dict[str, Any]) -> Dict[str, Dict[str, st
             continue
         version = str(comp.get("version") or "0.0.0")
         key = purl if isinstance(purl, str) and purl else f"pkg:pypi/{name}@{version}"
+        # Synthetic demo digest derived from pyproject.toml for deterministic PoC runs
+        # (does not inspect or verify per-package distribution metadata).
+        demo_meta_digest = _sha256_bytes(Path(__file__).with_name("pyproject.toml").read_bytes())
         observations[name] = {
             "version": version,
             "discovery_method": "wheel-metadata",
-            "distribution_metadata_sha256": _sha256_bytes(Path(__file__).with_name("pyproject.toml").read_bytes()),
+            "distribution_metadata_sha256": demo_meta_digest,
         }
     return observations
 
@@ -109,6 +112,7 @@ def main() -> int:
         print(f"Run 2 SHA-256 : {hash_2}")
         print("Determinism   : VERIFIED (byte-identical)")
         print(f"PQC Status    : {pqc_status}")
+        print("REA Metadata  : synthetic demo digest from pyproject.toml (not per-package metadata)")
         print("--- Enriched Components ---")
         for comp in enriched_1.get("components", []):
             if not isinstance(comp, dict):
