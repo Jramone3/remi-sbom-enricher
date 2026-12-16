@@ -112,7 +112,7 @@ pip install --no-build-isolation -e ".[pqc]"
 sbom-ext \
   --input <path/to/base-sbom.cdx.json> \
   --output <path/to/enriched-sbom.cdx.json> \
-  --repo <path/to/repo>
+  --repo <path/to/repo> \
   --roles-file examples/roles-override.example.json
 
 ```

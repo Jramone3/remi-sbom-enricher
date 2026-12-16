@@ -202,10 +202,10 @@ def analyze_runtime_drift(
         if obs.get("binary_sha256"):
             raw_props["rea:binary-sha256"] = obs["binary_sha256"]
 
-        validated_list = [
-            {"name": k, "value": v}
-            for k, v in (validate_property(pk, pv) for pk, pv in raw_props.items())
-        ]
+        validated_list: list[dict[str, str]] = []
+        for pk, pv in sorted(raw_props.items()):
+            validate_property(pk, pv)
+            validated_list.append({"name": pk, "value": pv})
 
         undeclared_components.append(
             {

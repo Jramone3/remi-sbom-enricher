@@ -31,7 +31,7 @@ def _build_deterministic_snapshot(bom: Dict[str, Any]) -> Dict[str, Dict[str, st
         observations[name] = {
             "version": version,
             "discovery_method": "wheel-metadata",
-            "distribution_metadata_sha256": _sha256_bytes(f"{key}:{version}:meta".encode("utf-8")),
+            "distribution_metadata_sha256": _sha256_bytes(Path(__file__).with_name("pyproject.toml").read_bytes()),
         }
     return observations
 

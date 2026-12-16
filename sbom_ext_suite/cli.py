@@ -82,7 +82,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         rea_observations.update(collect_local_environment_snapshot())
     if args.rea_report is not None:
         rea_observations.update(normalize_rea_report(_load_json_file(args.rea_report)))
-    rea_props, _ = analyze_runtime_drift(bom, rea_observations)
+    rea_props, undeclared_components = analyze_runtime_drift(bom, rea_observations)
+    if args.include_undeclared and undeclared_components:
+        existing_comps = bom.setdefault("components", [])
+        if isinstance(existing_comps, list):
+            seen_refs = {
+                c.get("purl") or c.get("bom-ref")
+                for c in existing_comps
+                if isinstance(c, dict) and (c.get("purl") or c.get("bom-ref"))
+            }
+            for comp in undeclared_components:
+                ref = comp.get("purl") or comp.get("bom-ref")
+                if ref and ref not in seen_refs:
+                    existing_comps.append(comp)
+                    seen_refs.add(ref)
     combined_props = _merge_property_maps(ast_props, rea_props)
 
     annotations: Optional[List[Dict[str, Any]]] = None
